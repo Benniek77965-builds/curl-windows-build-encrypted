@@ -1,0 +1,9 @@
+# The dedicated Actions repo receives the exact bytes used by the local builder.
+*.ps1 -text
+*.c -text
+*.bat -text
+psl/CMakeLists.txt -text
+*.yml text eol=lf
+*.md text eol=lf
+*.py text eol=lf
+*.bin -text -diff -merge -filter

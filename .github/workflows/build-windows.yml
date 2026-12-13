@@ -1,0 +1,72 @@
+name: build-windows
+run-name: "curl Windows x86 · ${{ inputs.toolchain }} · ${{ inputs.request_id }}"
+
+on:
+  workflow_dispatch:
+    inputs:
+      toolchain:
+        description: "编译器（Auto 优先使用 MSVC）"
+        type: choice
+        options: [Auto, MSVC, LLVM]
+        default: Auto
+      with_exe:
+        description: "同时生成独立的 32 位 curl.exe"
+        type: boolean
+        default: false
+      jobs:
+        description: "并行任务数（auto 或 1–256）"
+        type: string
+        default: "auto"
+      request_id:
+        description: "由启动器填写，手动编译留空"
+        type: string
+        default: ""
+
+      payload_sha256:
+        description: "启动器校验加密包用，手动编译留空"
+        type: string
+        default: ""
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    if: github.ref == 'refs/heads/main'
+    runs-on: windows-2025
+    timeout-minutes: 345
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Authenticate, build and encrypt
+        shell: powershell
+        timeout-minutes: 330
+        env:
+          CURL_BUILD_KEY: ${{ secrets.CURL_BUILD_KEY }}
+          CURL_PAYLOAD_SHA256: ${{ inputs.payload_sha256 }}
+          CURL_TOOLCHAIN: ${{ inputs.toolchain }}
+          CURL_WITH_EXE: ${{ inputs.with_exe }}
+          CURL_JOBS: ${{ inputs.jobs }}
+        run: .\windows-cloud\runner.ps1
+
+      - name: Upload encrypted result
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: curl-windows-x86
+          path: ${{ runner.temp }}/curl-sealed/result.bin
+          if-no-files-found: error
+          retention-days: 14
+          overwrite: true
+          compression-level: 0
+
+      - name: Upload encrypted failure log
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: logs-windows-x86
+          path: ${{ runner.temp }}/curl-sealed/log.bin
+          if-no-files-found: warn
+          retention-days: 14
+          overwrite: true
