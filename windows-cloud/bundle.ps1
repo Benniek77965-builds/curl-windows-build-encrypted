@@ -75,11 +75,17 @@ function Expand-SealedBundle([string]$Path, [string]$Context, [string]$KeyHex, [
             }
             if (Test-Path -LiteralPath $Destination) { throw 'Expected a fresh destination.' }
             [void][IO.Directory]::CreateDirectory($Destination)
+            # ZIP timestamps are local wall time. A UTC runner may otherwise see
+            # CMakeLists.txt hours in the future and repeatedly regenerate Ninja.
+            # Use one runner timestamp for the temporary recipe, allowing for
+            # two-second filesystem rounding. Preserve returned package metadata.
+            if ($recipe) { $recipeTime = [DateTime]::UtcNow.AddSeconds(-2) }
             foreach ($name in $expected) {
                 if ($name -eq 'context.txt') { continue }
                 $dst = Join-Path $Destination $name
                 [void][IO.Directory]::CreateDirectory([IO.Path]::GetDirectoryName($dst))
                 [IO.Compression.ZipFileExtensions]::ExtractToFile($archive.GetEntry($name), $dst, $false)
+                if ($recipe) { [IO.File]::SetLastWriteTimeUtc($dst, $recipeTime) }
             }
         } finally { $archive.Dispose() }
     } finally { $memory.Dispose() }
